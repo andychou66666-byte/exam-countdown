@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>考試倒數儀表板</title>
+<style>
+/* ===== 色彩與基本設定：藍黑墨水 + 方格紙，狀態色對應考試進度 ===== */
+:root{
+  --bg:#eef2f7; --paper:#fff; --ink:#14213d; --muted:#5b6780; --line:#d5dce8;
+  --accent:#1d4ed8;
+  --soon:#b45309; --soon-bg:#fef3c7;   /* 提示框用 */
+  --d1:#c2410c; --d1-bg:#ffedd5;       /* 24 小時內 */
+  --d3:#a16207; --d3-bg:#fef9c3;       /* 3 天內 */
+  --d7:#1d4ed8; --d7-bg:#e3ebff;       /* 7 天內 */
+  --bad:#b42318;  --bad-bg:#fee4e2;    /* 時間已過但未完成 */
+  --ok:#1f7a4d;   --ok-bg:#dcf3e6;     /* 已完成 */
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6;
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px 48px}
+
+/* ===== 標題區（含「下一場考試」即時倒數） ===== */
+header{background:var(--ink);color:#fff;padding:28px 0 24px}
+header .wrap{padding-bottom:0}
+h1{margin:0 0 4px;font-size:1.7rem;letter-spacing:.04em}
+header p{margin:0;color:#b8c4dc;font-size:.95rem}
+.next{margin-top:18px;padding:14px 16px;border:1px solid #3a4a73;border-radius:8px;background:#1b2a4e}
+.next small{color:#b8c4dc;display:block}
+.next strong{font-size:1.15rem;display:block;overflow-wrap:anywhere}
+.next .big{font-size:1.9rem;font-weight:700;color:#ffd166;font-variant-numeric:tabular-nums}
+
+/* ===== 區塊與表單 ===== */
+section{margin-top:22px}
+h2{font-size:1.15rem;margin:0 0 10px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:16px}
+form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end}
+label{display:block;font-size:.88rem;color:var(--muted);margin-bottom:4px}
+input{width:100%;min-height:44px;padding:8px 10px;font:inherit;color:var(--ink);
+  border:1px solid #9aa7c2;border-radius:6px;background:#fff}
+button{min-height:44px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;border-radius:6px;
+  border:1px solid var(--ink);background:var(--ink);color:#fff}
+button.ghost{background:#fff;color:var(--ink)}
+button.danger{background:#fff;color:var(--bad);border-color:#e3a39c}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.msg{min-height:1.5em;margin:10px 0 0;font-weight:600}
+.msg.err{color:var(--bad)} .msg.good{color:var(--ok)}
+.warn-box{margin-top:12px;padding:10px 12px;border-radius:6px;background:var(--soon-bg);color:#6b3a05;font-size:.9rem}
+
+/* ===== 時間已過但未完成的提醒橫幅 ===== */
+.alert{margin-top:22px;padding:14px 16px;border-radius:8px;background:var(--bad-bg);
+  border:1px solid #f0a8a1;color:var(--bad)}
+.alert strong{display:block;margin-bottom:4px}
+.alert ul{margin:0;padding-left:1.2em;color:#7a1d15}
+
+/* ===== 考試卡片：左側色條代表狀態 ===== */
+.list{display:grid;gap:12px;padding:0;margin:0;list-style:none}
+.card{background:var(--paper);border:1px solid var(--line);border-left:8px solid var(--ink);
+  border-radius:8px;padding:14px 16px}
+.card.soon{border-left-color:var(--d1)}
+.card.near{border-left-color:var(--d3)}
+.card.week{border-left-color:var(--d7)}
+.card.overdue{border-left-color:var(--bad);background:#fffafa}
+.card.done{border-left-color:var(--ok);background:#f6fbf8}
+.card.done .name{text-decoration:line-through;color:var(--muted)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.name{font-size:1.1rem;font-weight:700;overflow-wrap:anywhere}
+.when{color:var(--muted);font-size:.92rem}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.82rem;font-weight:700}
+.badge.soon{background:var(--d1-bg);color:var(--d1)}
+.badge.near{background:var(--d3-bg);color:var(--d3)}
+.badge.week{background:var(--d7-bg);color:var(--d7)}
+.badge.overdue{background:var(--bad-bg);color:var(--bad)}
+.badge.done{background:var(--ok-bg);color:var(--ok)}
+.badge.upcoming{background:#e8edf5;color:#475569}
+button.danger.sure{background:var(--bad);color:#fff;border-color:var(--bad)}
+.cd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;max-width:360px}
+.cd div{text-align:center;background:var(--bg);border-radius:6px;padding:6px 2px}
+.cd b{display:block;font-size:1.5rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.cd span{font-size:.78rem;color:var(--muted)}
+.timeup{margin:12px 0;font-size:1.2rem;font-weight:700;color:var(--bad)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.empty{padding:20px;text-align:center;color:var(--muted);border:1px dashed #9aa7c2;border-radius:8px}
+
+/* ===== 使用說明 ===== */
+.help ol{margin:0;padding-left:1.3em}
+.help li{margin:4px 0}
+
+/* ===== 手機版：表單改為單欄 ===== */
+@media (max-width:640px){
+  form{grid-template-columns:1fr}
+  h1{font-size:1.45rem}
+  .next .big{font-size:1.5rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ===== 標題區 ===== -->
+<header>
+  <div class="wrap">
+    <h1>考試倒數儀表板</h1>
+    <p>記下每一場考試，一眼看出還剩多久。</p>
+    <div class="next" aria-live="off">
+      <small>下一場考試</small>
+      <strong id="nextName">—</strong>
+      <span class="big" id="nextCd"></span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- 時間已過但未完成的提醒（由程式填入） -->
+  <div id="alertBox" role="alert" hidden></div>
+
+  <!-- ===== 輸入表單 ===== -->
+  <section aria-labelledby="addTitle">
+    <h2 id="addTitle">新增考試</h2>
+    <div class="panel">
+      <form id="examForm" novalidate>
+        <div>
+          <label for="name">科目或考試名稱</label>
+          <input id="name" type="text" maxlength="40" placeholder="例如：數學期中考" autocomplete="off">
+        </div>
+        <div>
+          <label for="date">考試日期</label>
+          <input id="date" type="date">
+        </div>
+        <div>
+          <label for="time">考試時間</label>
+          <input id="time" type="time">
+        </div>
+        <button type="submit">新增考試</button>
+      </form>
+      <p class="msg" id="formMsg" role="status" aria-live="polite"></p>
+      <div class="warn-box" id="storageWarn" hidden>
+        目前的瀏覽器無法儲存資料（可能是無痕模式或被封鎖），重新整理後紀錄會消失。
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 考試清單 ===== -->
+  <section aria-labelledby="pendingTitle">
+    <h2 id="pendingTitle">尚未完成</h2>
+    <ul class="list" id="pendingList"></ul>
+  </section>
+
+  <section aria-labelledby="doneTitle">
+    <h2 id="doneTitle">已完成</h2>
+    <ul class="list" id="doneList"></ul>
+  </section>
+
+  <!-- ===== 使用說明 ===== -->
+  <section class="help" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">使用說明</h2>
+    <div class="panel">
+      <ol>
+        <li>填寫科目、日期與時間，按「新增考試」。</li>
+        <li>清單會依考試時間排序，並持續更新倒數（以你目前所在時區計算：<span id="tz"></span>）。</li>
+        <li>左側色條代表剩餘時間：橘色＝24 小時內、黃色＝3 天內、藍色＝7 天內、深色＝7 天以上、紅色＝時間已過未完成、綠色＝已完成。</li>
+        <li>考完後按「標記為已完成」，考試會移到「已完成」區。</li>
+        <li>時間已過卻還沒標記完成的考試，會在頁面上方以紅色提醒。提醒只在開啟網頁時顯示，不會寄出通知。</li>
+      </ol>
+      <div class="warn-box">
+        資料只存在這個瀏覽器裡。<strong>更換瀏覽器、換裝置，或清除瀏覽器資料後，紀錄可能不會保留。</strong>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ============ 資料儲存（localStorage，只存在目前瀏覽器） ============ */
+const KEY = 'examCountdown.v1';
+let exams = load();          // 考試資料：{id, name, time(毫秒時間戳), done}
+let lastStatus = {};         // 記錄上一次每筆考試的狀態，狀態改變時才重畫清單
+
+/* 讀取資料；格式不對的項目直接略過，避免畫面壞掉 */
+function load(){
+  try{
+    const arr = JSON.parse(localStorage.getItem(KEY) || '[]');
+    if(!Array.isArray(arr)) return [];
+    return arr
+      .filter(e => e && typeof e.id === 'string' && typeof e.name === 'string' && Number.isFinite(e.time))
+      .map(e => ({id:e.id, name:e.name, time:e.time, done:!!e.done}));
+  }catch(err){
+    showStorageWarn();
+    return [];
+  }
+}
+/* 寫入資料；失敗時顯示警告 */
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(exams)); }
+  catch(err){ showStorageWarn(); }
+}
+function showStorageWarn(){ document.getElementById('storageWarn').hidden = false; }
+
+/* ============ 小工具 ============ */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const fmtDate = new Intl.DateTimeFormat('zh-TW',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+const fmtTime = new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+
+/* 建立 DOM 元素（用 textContent 寫入文字，避免使用者輸入造成 HTML 注入） */
+function h(tag, props = {}, ...kids){
+  const el = document.createElement(tag);
+  for(const [k,v] of Object.entries(props)){
+    if(k === 'class') el.className = v;
+    else if(k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  kids.flat().filter(Boolean).forEach(k => el.append(k));
+  return el;
+}
+
+/* 判斷狀態：done 已完成 / overdue 時間已過未完成 / soon 24 小時內 / upcoming 一般 */
+function statusOf(e, now){
+  if(e.done) return 'done';
+  if(e.time <= now) return 'overdue';
+  const left = e.time - now;
+  if(left < 86400000) return 'soon';        // 24 小時內
+  if(left < 3 * 86400000) return 'near';    // 3 天內
+  if(left < 7 * 86400000) return 'week';    // 7 天內
+  return 'upcoming';                        // 7 天以上
+}
+const BADGE = {done:'已完成', overdue:'時間已過・尚未標記完成', soon:'24 小時內', near:'3 天內', week:'7 天內', upcoming:'7 天以上'};
+
+/* 把剩餘毫秒拆成 天／時／分／秒 */
+function parts(ms){
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return {d:Math.floor(s/86400), h:Math.floor(s%86400/3600), m:Math.floor(s%3600/60), s:s%60};
+}
+
+/* ============ 新增考試 ============ */
+$('examForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const name = $('name').value.trim();
+  const date = $('date').value;
+  const time = $('time').value;
+
+  /* 1. 資料是否填完整 */
+  if(!name || !date || !time){
+    return say('請把「考試名稱、日期、時間」三項都填完整。', true);
+  }
+  /* 2. 以瀏覽器目前時區解讀日期與時間 */
+  const ts = new Date(date + 'T' + time).getTime();
+  if(!Number.isFinite(ts)){
+    return say('日期或時間格式不正確，請重新選擇。', true);
+  }
+  /* 3. 考試時間不能已經過去 */
+  if(ts <= Date.now()){
+    return say('這個時間已經過去了，請輸入未來的考試時間。', true);
+  }
+
+  exams.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2,7), name, time:ts, done:false});
+  save();
+  $('examForm').reset();
+  $('name').focus();
+  say('已新增「' + name + '」。', false);
+  render();
+});
+
+/* 顯示表單提示訊息 */
+function say(text, isErr){
+  const el = $('formMsg');
+  el.textContent = text;
+  el.className = 'msg ' + (isErr ? 'err' : 'good');
+}
+
+/* ============ 清單操作 ============ */
+function toggleDone(id){
+  const e = exams.find(x => x.id === id);
+  if(e){ e.done = !e.done; save(); render(); }
+}
+let confirmingId = null;   // 正在等待「確定刪除」的考試 id
+let confirmTimer = null;
+function remove(id){
+  if(confirmingId === id){            // 第二次點擊：真的刪除
+    clearTimeout(confirmTimer);
+    confirmingId = null;
+    exams = exams.filter(x => x.id !== id);
+    save(); render();
+  }else{                              // 第一次點擊：進入確認狀態，5 秒後自動取消
+    confirmingId = id;
+    clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(cancelRemove, 5000);
+    render();
+  }
+}
+function cancelRemove(){
+  clearTimeout(confirmTimer);
+  confirmingId = null;
+  render();
+}
+
+/* ============ 畫面繪製 ============ */
+function card(e, now){
+  const st = statusOf(e, now);
+  const d = new Date(e.time);
+  const box = h('li', {class:'card ' + st, 'data-id':e.id},
+    h('div', {class:'top'},
+      h('div', {},
+        h('div', {class:'name'}, e.name),
+        h('div', {class:'when'}, fmtDate.format(d) + '　' + fmtTime.format(d))
+      ),
+      h('span', {class:'badge ' + st}, BADGE[st])
+    )
+  );
+
+  /* 倒數區：未完成且尚未到時間才顯示倒數；時間到則顯示「考試時間已到」 */
+  if(st === 'overdue'){
+    box.append(h('div', {class:'timeup'}, '考試時間已到'));
+  }else if(st !== 'done'){
+    box.append(h('div', {class:'cd', 'aria-hidden':'true'},
+      ...[['d','天'],['h','小時'],['m','分鐘'],['s','秒']].map(([u,t]) =>
+        h('div', {}, h('b', {'data-u':u}, '0'), h('span', {}, t)))
+    ));
+  }
+
+  box.append(h('div', {class:'actions'},
+    h('button', {class: e.done ? 'ghost' : '', type:'button', onclick:() => toggleDone(e.id)},
+      e.done ? '還原為未完成' : '標記為已完成'),
+    confirmingId === e.id
+      ? [h('button', {class:'danger sure', type:'button', onclick:() => remove(e.id)}, '確定刪除'),
+         h('button', {class:'ghost', type:'button', onclick:cancelRemove}, '取消')]
+      : h('button', {class:'danger', type:'button', onclick:() => remove(e.id)}, '刪除')
+  ));
+  return box;
+}
+
+function render(){
+  const now = Date.now();
+  const pending = exams.filter(e => !e.done).sort((a,b) => a.time - b.time);
+  const done = exams.filter(e => e.done).sort((a,b) => b.time - a.time);
+
+  /* 記錄當下狀態，tick() 用來判斷是否需要重畫 */
+  lastStatus = {};
+  exams.forEach(e => lastStatus[e.id] = statusOf(e, now));
+
+  const pl = $('pendingList'), dl = $('doneList');
+  pl.replaceChildren(...(pending.length
+    ? pending.map(e => card(e, now))
+    : [h('li', {class:'empty'}, '還沒有待考的考試。在上方填寫表單，新增第一場吧。')]));
+  dl.replaceChildren(...(done.length
+    ? done.map(e => card(e, now))
+    : [h('li', {class:'empty'}, '完成的考試會出現在這裡。')]));
+
+  /* 提醒橫幅：時間已過、但還沒標記完成的考試 */
+  const late = pending.filter(e => e.time <= now);
+  const box = $('alertBox');
+  if(late.length){
+    box.className = 'alert';
+    box.replaceChildren(
+      h('strong', {}, '有 ' + late.length + ' 場考試的時間已過，還沒標記為已完成：'),
+      h('ul', {}, late.map(e => h('li', {}, e.name + '（' + fmtDate.format(new Date(e.time)) + ' ' + fmtTime.format(new Date(e.time)) + '）'))),
+      h('div', {}, '若已考完，請在下方按「標記為已完成」。')
+    );
+    box.hidden = false;
+  }else{
+    box.hidden = true;
+    box.replaceChildren();
+  }
+  tick(true);
+}
+
+/* ============ 每秒更新倒數 ============ */
+function tick(skipCheck){
+  const now = Date.now();
+
+  /* 若有考試狀態改變（例如剛好到時間），重畫整個清單 */
+  if(!skipCheck && exams.some(e => lastStatus[e.id] !== statusOf(e, now))){
+    render();
+    return;
+  }
+
+  /* 只更新數字，不重畫，避免按鈕被打斷 */
+  document.querySelectorAll('.card[data-id]').forEach(el => {
+    const e = exams.find(x => x.id === el.dataset.id);
+    if(!e || e.done || e.time <= now) return;
+    const p = parts(e.time - now);
+    for(const u of ['d','h','m','s']){
+      const b = el.querySelector('[data-u="' + u + '"]');
+      if(b) b.textContent = p[u];
+    }
+  });
+
+  /* 標題區：下一場尚未開始且未完成的考試 */
+  const next = exams.filter(e => !e.done && e.time > now).sort((a,b) => a.time - b.time)[0];
+  if(next){
+    const p = parts(next.time - now);
+    $('nextName').textContent = next.name;
+    $('nextCd').textContent = p.d + ' 天 ' + pad(p.h) + ' 時 ' + pad(p.m) + ' 分 ' + pad(p.s) + ' 秒';
+  }else{
+    $('nextName').textContent = '目前沒有即將到來的考試';
+    $('nextCd').textContent = '';
+  }
+}
+
+/* ============ 初始化 ============ */
+/* 日期欄位最早只能選今天（以本機時區計算） */
+(function(){
+  const t = new Date();
+  $('date').min = t.getFullYear() + '-' + pad(t.getMonth()+1) + '-' + pad(t.getDate());
+  $('tz').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+})();
+
+/* 測試是否真的能寫入 localStorage */
+try{ localStorage.setItem('__t','1'); localStorage.removeItem('__t'); }
+catch(err){ showStorageWarn(); }
+
+/* 其他分頁修改資料時，同步更新 */
+window.addEventListener('storage', ev => { if(ev.key === KEY){ exams = load(); render(); } });
+/* 切回分頁時立刻校正一次 */
+document.addEventListener('visibilitychange', () => { if(!document.hidden) tick(); });
+
+render();
+setInterval(() => tick(), 1000);
+</script>
+</body>
+</html>
